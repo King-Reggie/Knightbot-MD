@@ -1,43 +1,33 @@
 const axios = require('axios');
 let triviaGames = {};
 
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function startTrivia(sock, chatId) {
     if (triviaGames[chatId]) {
-        sock.sendMessage(chatId, { text: 'A trivia game is already in progress!' });
+        await sock.sendMessage(chatId, { text: 'A trivia game is already in progress!' });
         return;
     }
     try {
-        const response = await axios.get('https://opentdb.com/api.php?amount=1&type=multiple');
-        const questionData = response.data.results[0];
+        const response = await axios.get('https://opentdb.com/api.php?amount=5&type=multiple');
+        const results = response.data.results;
+
         triviaGames[chatId] = {
-            question: questionData.question,
-            correctAnswer: questionData.correct_answer,
-            options: [...questionData.incorrect_answers, questionData.correct_answer].sort(),
+            scores: {},
+            currentCorrect: '',
+            currentRoundCorrect: 0,
+            round: 0
         };
-        await sock.sendMessage(chatId, {
-            poll: {
-                name: `Trivia Time!\n\nQuestion:\n${triviaGames[chatId].question}`,
-                values: triviaGames[chatId].options,
-                selectableCount: 1
-            }
-        });
-    } catch (error) {
-        sock.sendMessage(chatId, { text: 'Error fetching trivia question. Try again later.' });
-    }
-}
 
-function answerTrivia(sock, chatId, answer) {
-    if (!triviaGames[chatId]) {
-        sock.sendMessage(chatId, { text: 'No trivia game is in progress.' });
-        return;
-    }
-    const game = triviaGames[chatId];
-    if (answer.toLowerCase() === game.correctAnswer.toLowerCase()) {
-        sock.sendMessage(chatId, { text: `Correct! The answer is ${game.correctAnswer}` });
-    } else {
-        sock.sendMessage(chatId, { text: `Wrong! The correct answer was ${game.correctAnswer}` });
-    }
-    delete triviaGames[chatId];
-}
+        await sock.sendMessage(chatId, { text: '🎮 Trivia Started!\n5 Questions | 20 seconds each\nTap to vote!' });
 
-module.exports = { startTrivia, answerTrivia };
+        for (let i = 0; i < 5; i++) {
+            const q = results[i];
+            const options = [...q.incorrect_answers, q.correct_answer].sort();
+            triviaGames[chatId].currentCorrect = q.correct_answer;
+            triviaGames[chatId].currentRoundCorrect = 0;
+            triviaGames[chatId].round = i + 1;
+
+            const difficulty = q.difficulty.charAt(0).toUpperCase
